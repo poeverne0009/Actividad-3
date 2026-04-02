@@ -1,0 +1,123 @@
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import count, sum, avg, max, min, round
+
+# ==============================
+# CREAR SESIÓN SPARK
+# ==============================
+spark = SparkSession.builder \
+    .appName("ZPPA_Tolima_BigData_UNAD") \
+    .getOrCreate()
+
+spark.sparkContext.setLogLevel("WARN")
+
+print("=" * 60)
+print("  ANÁLISIS ZPPA - ZONAS DE PROTECCIÓN PARA LA")
+print("  PRODUCCIÓN DE ALIMENTOS - TOLIMA")
+print("  Curso Big Data - UNAD 202016911")
+print("=" * 60)
+
+# ==============================
+# CARGAR DATOS
+# ==============================
+print("\n>>> Cargando dataset ZPPA Tolima...")
+df = spark.read.csv("zppa.csv", header=True, inferSchema=True)
+print(">>> Dataset cargado exitosamente!")
+
+# ==============================
+# ANÁLISIS EXPLORATORIO (EDA)
+# ==============================
+print("\n=== 1. ESTRUCTURA DEL DATASET ===")
+print(f"Total de registros: {df.count()}")
+print(f"Total de columnas: {len(df.columns)}")
+print(f"Columnas: {df.columns}")
+
+print("\n=== 2. MUESTRA DE DATOS (5 registros) ===")
+df.drop("the_geom").show(5, truncate=False)
+
+print("\n=== 3. ESQUEMA DEL DATASET ===")
+df.printSchema()
+
+# ==============================
+# TABLA 1: REGISTROS POR MUNICIPIO
+# ==============================
+print("\n=== 4. REGISTROS POR MUNICIPIO ===")
+df.groupBy("municipio") \
+  .agg(count("*").alias("total_registros")) \
+  .orderBy("total_registros", ascending=False) \
+  .show(truncate=False)
+
+# ==============================
+# TABLA 2: TOP 10 MUNICIPIOS
+# ==============================
+print("\n=== 5. TOP 10 MUNICIPIOS CON MÁS ZONAS PROTEGIDAS ===")
+df.groupBy("municipio") \
+  .agg(count("*").alias("total_zonas")) \
+  .orderBy("total_zonas", ascending=False) \
+  .show(10, truncate=False)
+
+# ==============================
+# TABLA 3: POR DEPARTAMENTO
+# ==============================
+print("\n=== 6. REGISTROS POR DEPARTAMENTO ===")
+df.groupBy("departamen") \
+  .agg(count("*").alias("total_registros")) \
+  .show(truncate=False)
+
+# ==============================
+# TABLA 4: ÁREA TOTAL POR MUNICIPIO
+# ==============================
+print("\n=== 7. ÁREA TOTAL PROTEGIDA POR MUNICIPIO (hectáreas) ===")
+df.groupBy("municipio") \
+  .agg(
+      round(sum("area_ha"), 2).alias("area_total_ha"),
+      count("*").alias("num_zonas")
+  ) \
+  .orderBy("area_total_ha", ascending=False) \
+  .show(truncate=False)
+
+# ==============================
+# TABLA 5: ESTADÍSTICAS DE ÁREA
+# ==============================
+print("\n=== 8. ESTADÍSTICAS GENERALES DEL ÁREA ===")
+df.select(
+    round(avg("area_ha"), 2).alias("area_promedio_ha"),
+    round(max("area_ha"), 2).alias("area_maxima_ha"),
+    round(min("area_ha"), 2).alias("area_minima_ha"),
+    round(sum("area_ha"), 2).alias("area_total_ha")
+).show()
+
+# ==============================
+# TABLA 6: REGISTROS POR CÓDIGO DANE
+# ==============================
+print("\n=== 9. DISTRIBUCIÓN POR CÓDIGO DANE MUNICIPAL ===")
+df.groupBy("cod_dane_m") \
+  .agg(
+      count("*").alias("total_registros"),
+      round(sum("area_ha"), 2).alias("area_total_ha")
+  ) \
+  .orderBy("area_total_ha", ascending=False) \
+  .show(truncate=False)
+
+# ==============================
+# TABLA 7: USANDO RDDs
+# ==============================
+print("\n=== 10. ANÁLISIS CON RDDs - CONTEO POR MUNICIPIO ===")
+rdd = df.rdd
+municipio_rdd = rdd.map(lambda row: (row["municipio"], 1)) \
+                   .reduceByKey(lambda a, b: a + b) \
+                   .sortBy(lambda x: x[1], ascending=False)
+
+print("Top 5 municipios (via RDD):")
+for municipio, total in municipio_rdd.take(5):
+    print(f"  {municipio}: {total} zonas")
+
+# ==============================
+# FINALIZAR
+# ==============================
+print("\n" + "=" * 60)
+print("  ANÁLISIS COMPLETADO EXITOSAMENTE")
+print("  Dataset: ZPPA Tolima - Ministerio de Agricultura")
+print("  Herramienta: Apache Spark (PySpark)")
+print("=" * 60)
+
+spark.stop()
